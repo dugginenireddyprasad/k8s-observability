@@ -1,0 +1,88 @@
+# prometheus/rules/node-alerts.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: node-alerts
+  namespace: monitoring
+  labels:
+    release: prometheus-stack
+spec:
+  groups:
+    - name: node-health
+      rules:
+        - alert: NodeHighCPU
+          expr: (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) by (node)) * 100 > 85
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Node {{ $labels.node }} CPU usage > 85%"
+            description: "CPU usage is {{ printf \"%.1f\" $value }}%"
+
+        - alert: NodeMemoryPressure
+          expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Node {{ $labels.instance }} memory > 90%"
+            description: "Memory usage is {{ printf \"%.1f\" $value }}%"
+
+        - alert: NodeDiskRunningFull
+          expr: (node_filesystem_avail_bytes{fstype!="tmpfs"} / node_filesystem_size_bytes) * 100 < 15
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Node {{ $labels.instance }} disk < 15% free"
+            description: "Mountpoint {{ $labels.mountpoint }} has {{ printf \"%.1f\" $value }}% free"
+
+        - alert: NodeNotReady
+          expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Node {{ $labels.node }} is not ready"
+---
+# prometheus/rules/slo-alerts.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: slo-alerts
+  namespace: monitoring
+  labels:
+    release: prometheus-stack
+spec:
+  groups:
+    - name: slo
+      rules:
+        # Recording rule — pre-compute error rate for fast dashboard loads
+        - record: namespace_job:http_requests_total:rate5m
+          expr: sum(rate(http_requests_total[5m])) by (namespace, job)
+
+        - record: namespace_job:http_errors_total:rate5m
+          expr: sum(rate(http_requests_total{status=~"5.."}[5m])) by (namespace, job)
+
+        - alert: ErrorRateTooHigh
+          expr: |
+            (
+              namespace_job:http_errors_total:rate5m
+              /
+              namespace_job:http_requests_total:rate5m
+            ) * 100 > 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "High error rate in {{ $labels.namespace }}/{{ $labels.job }}"
+            description: "Error rate is {{ printf \"%.2f\" $value }}% (SLO: < 1%)"
+
+        - alert: LatencyTooHigh
+          expr: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, job)) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High p99 latency for {{ $labels.job }}"
+            description: "p99 latency is {{ printf \"%.3f\" $value }}s (SLO: < 500ms)"

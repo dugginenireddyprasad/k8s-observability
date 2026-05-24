@@ -1,0 +1,21 @@
+# prometheus/servicemonitors/app-monitor.yaml
+# Tells Prometheus to scrape your application's /metrics endpoint
+
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: app-monitor
+  namespace: monitoring
+  labels:
+    release: prometheus-stack   # must match Prometheus operator selector
+spec:
+  namespaceSelector:
+    any: true   # scrape across all namespaces
+  selector:
+    matchLabels:
+      monitored: "true"   # add this label to any Service you want scraped
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s

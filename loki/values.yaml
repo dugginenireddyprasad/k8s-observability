@@ -1,0 +1,40 @@
+# loki/values.yaml
+
+loki:
+  enabled: true
+  persistence:
+    enabled: true
+    size: 10Gi
+
+  config:
+    auth_enabled: false
+    ingester:
+      chunk_idle_period: 3m
+      chunk_block_size: 262144
+      chunk_retain_period: 1m
+    limits_config:
+      retention_period: 168h    # 7 days
+      max_query_length: 721h
+      ingestion_rate_mb: 16
+      ingestion_burst_size_mb: 32
+
+promtail:
+  enabled: true
+  config:
+    snippets:
+      # Add Kubernetes metadata to every log line
+      extraRelabelConfigs:
+        - action: labelmap
+          regex: __meta_kubernetes_pod_label_(.+)
+        - source_labels: [__meta_kubernetes_namespace]
+          target_label: namespace
+        - source_labels: [__meta_kubernetes_pod_name]
+          target_label: pod
+        - source_labels: [__meta_kubernetes_container_name]
+          target_label: container
+
+grafana:
+  enabled: false   # using the one from kube-prometheus-stack
+  sidecar:
+    datasources:
+      enabled: true
